@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣房地產結構分析儀 v2.0 (TPE-RE Struct Analyzer)</title>
+    <!-- 引入 Vue.js, Chart.js, Tailwind CSS, FontAwesome -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { background-color: #0f172a; color: #e2e8f0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .slider-container { @apply mb-5; }
+        .slider-header { @apply flex justify-between text-sm font-medium mb-2 text-slate-300; }
+        .slider { @apply w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-500 transition-all; }
+        .slider:hover { @apply bg-slate-600; }
+        .card { @apply bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700; }
+        
+        /* Modal 動畫 */
+        .modal-enter-active, .modal-leave-active { transition: opacity 0.3s ease; }
+        .modal-enter-from, .modal-leave-to { opacity: 0; }
+        
+        /* 自定義捲軸 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; rounded: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+    </style>
+</head>
+<body>
+
+<div id="app" class="min-h-screen flex flex-col">
+    
+    <!-- 導航列 -->
+    <nav class="bg-slate-900 border-b border-slate-700 p-4 sticky top-0 z-40">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 bg-gradient-to-tr from-blue-500 to-green-400 rounded-lg"></div>
+                <h1 class="text-xl font-bold text-white tracking-tight">TPE-RE <span class="font-normal text-slate-400">Struct Analyzer v2.0</span></h1>
+            </div>
+            <button @click="showModal = true" class="bg-slate-800 hover:bg-slate-700 text-blue-400 px-4 py-2 rounded-lg text-sm font-semibold transition-colors border border-slate-700 flex items-center gap-2">
+                <i class="fa-solid fa-book-open"></i> 模型邏輯與定義
+            </button>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto p-4 md:p-8 w-full flex-grow">
+        
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            
+            <!-- 左側：參數調整區 -->
+            <div class="lg:col-span-4 space-y-6">
+                <!-- 預設按鈕 -->
+                <div class="flex justify-between items-center bg-slate-800/50 p-3 rounded-lg border border-slate-700/50">
+                    <span class="text-xs text-slate-400">快速設定：</span>
+                    <div class="flex gap-2">
+                        <button @click="resetToCurrent" class="text-xs bg-blue-600/20 text-blue-400 px-2 py-1 rounded hover:bg-blue-600/40">2025 現況</button>
+                        <button @click="resetToStress" class="text-xs bg-red-600/20 text-red-400 px-2 py-1 rounded hover:bg-red-600/40">壓力測試</button>
+                    </div>
+                </div>
+
+                <div class="card relative overflow-hidden group">
+                    <div class="absolute top-0 right-0 p-2 opacity-10 group-hover:opacity-30 transition-opacity">
+                        <i class="fa-solid fa-layer-group text-6xl text-blue-500"></i>
+                    </div>
+                    <h2 class="text-lg font-bold text-blue-400 mb-4 flex items-center gap-2">
+                        <span class="w-2 h-6 bg-blue-500 rounded-full"></span> Model 1: 成本與剛需
+                    </h2>
+                    
+                    <div class="slider-container">
+                        <div class="slider-header">
+                            <span>營建成本 (CCI)</span>
+                            <span class="text-blue-300 font-mono">{{ params.cci }}%</span>
+                        </div>
+                        <input type="range" v-model.number="params.cci" min="-5" max="20" step="0.5" class="slider">
+                    </div>
+
+                    <div class="slider-container">
+                        <div class="slider-header">
+                            <span>產業/薪資成長</span>
+                            <span class="text-blue-300 font-mono">{{ params.income }}%</span>
+                        </div>
+                        <input type="range" v-model.number="params.income" min="0" max="10" step="0.5" class="slider">
+                    </div>
+
+                    <div class="slider-container">
+                        <div class="slider-header">
+                            <span>家戶淨成長 (剛需)</span>
+                            <span class="text-blue-300 font-mono">{{ params.household }}%</span>
+                        </div>
+                        <input type="range" v-model.number="params.household" min="-2" max="5" step="0.1" class="slider">
+                    </div>
+                </div>
+
+                <div class="card relative overflow-hidden group">
+                    <div class="absolute top-0 right-0 p-2 opacity-10 group-hover:opacity-30 transition-opacity">
+                        <i class="fa-solid fa-sack-dollar text-6xl text-green-500"></i>
+                    </div>
+                    <h2 class="text-lg font-bold text-green-400 mb-4 flex items-center gap-2">
+                        <span class="w-2 h-6 bg-green-500 rounded-full"></span> Model 2: 資金與泡沫
+                    </h2>
+                    
+                    <div class="slider-container">
+                        <div class="slider-header">
+                            <span>M2 貨幣供給</span>
+                            <span class="text-green-300 font-mono">{{ params.m2 }}%</span>
+                        </div>
+                        <input type="range" v-model.number="params.m2" min="0" max="15" step="0.1" class="slider">
+                    </div>
+
+                    <div class="slider-container">
+                        <div class="slider-header">
+                            <span>實際房貸利率</span>
+                            <span class="text-red-300 font-mono">{{ params.rate }}%</span>
+                        </div>
+                        <input type="range" v-model.number="params.rate" min="1.5" max="5.0" step="0.05" class="slider">
+                    </div>
+
+                    <div class="slider-container">
+                        <div class="slider-header">
+                            <span>淨租金回報率</span>
+                            <span class="text-green-300 font-mono">{{ params.yield }}%</span>
+                        </div>
+                        <input type="range" v-model.number="params.yield" min="0.5" max="4.0" step="0.1" class="slider">
+                    </div>
+                </div>
+
+                <div class="card">
+                    <h2 class="text-lg font-bold text-purple-400 mb-4 flex items-center gap-2">
+                        <span class="w-2 h-6 bg-purple-500 rounded-full"></span> 外部調節變數
+                    </h2>
+                    
+                    <div class="slider-container">
+                        <div class="slider-header">
+                            <span>政策閉鎖 (鎖籌碼)</span>
+                            <span class="text-purple-300 font-mono">{{ params.policyLock }}</span>
+                        </div>
+                        <input type="range" v-model.number="params.policyLock" min="0" max="10" step="1" class="slider accent-purple-500">
+                    </div>
+
+                    <div class="slider-container mb-0">
+                        <div class="slider-header">
+                            <span>地緣風險 (Geo Risk)</span>
+                            <span class="text-red-400 font-mono">{{ params.geoRisk }}</span>
+                        </div>
+                        <input type="range" v-model.number="params.geoRisk" min="0" max="10" step="1" class="slider accent-red-500">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右側：分析儀表板 -->
+            <div class="lg:col-span-8 space-y-6">
+                
+                <!-- TPSI 核心儀表 -->
+                <div class="bg-slate-800 rounded-2xl p-1 shadow-2xl border border-slate-700">
+                    <div class="bg-gradient-to-r from-slate-900 to-slate-800 rounded-xl p-6 md:p-8 relative overflow-hidden">
+                        <!-- 背景光暈 -->
+                        <div class="absolute top-0 right-0 w-64 h-64 bg-blue-500/10 blur-3xl rounded-full pointer-events-none"></div>
+                        
+                        <div class="flex flex-col md:flex-row justify-between items-start md:items-center relative z-10">
+                            <div>
+                                <h2 class="text-3xl font-bold text-white flex items-center gap-3">
+                                    TPSI 房市壓力指數
+                                    <span class="px-3 py-1 text-xs font-bold rounded-full border" :class="tpsiBadgeColor">{{ tpsiStatus }}</span>
+                                </h2>
+                                <p class="text-slate-400 mt-2 text-sm">Taiwan Property Stress Index (0-10)</p>
+                            </div>
+                            <div class="mt-6 md:mt-0 text-right">
+                                <div class="text-6xl font-black tracking-tighter transition-colors duration-300" :class="tpsiTextColor">
+                                    {{ tpsiScore }}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 因子分解 -->
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
+                            <div class="bg-slate-800/50 rounded-lg p-3 border border-slate-700/50 backdrop-blur-sm">
+                                <div class="text-xs text-slate-500 mb-1">負利差懲罰</div>
+                                <div class="font-bold text-lg" :class="spread < 0 ? 'text-red-400' : 'text-green-400'">
+                                    {{ (spread < 0 ? '' : '+') + spread.toFixed(2) }}%
+                                </div>
+                                <div class="text-[10px] text-slate-600 mt-1" v-if="spread < 0">現金流轉負</div>
+                            </div>
+                            <div class="bg-slate-800/50 rounded-lg p-3 border border-slate-700/50 backdrop-blur-sm">
+                                <div class="text-xs text-slate-500 mb-1">估值乖離 (泡沫)</div>
+                                <div class="font-bold text-lg text-white">{{ divergence > 0 ? '+' : ''}}{{ divergence.toFixed(1) }}%</div>
+                                <div class="text-[10px] text-slate-600 mt-1">資金價 - 成本價</div>
+                            </div>
+                            <div class="bg-slate-800/50 rounded-lg p-3 border border-slate-700/50 backdrop-blur-sm">
+                                <div class="text-xs text-slate-500 mb-1">利率壓力值</div>
+                                <div class="font-bold text-lg" :class="rateStress > 0 ? 'text-red-400' : 'text-slate-400'">{{ rateStress.toFixed(1) }}</div>
+                                <div class="text-[10px] text-slate-600 mt-1">超過 2.0% 起算</div>
+                            </div>
+                            <div class="bg-slate-800/50 rounded-lg p-3 border border-slate-700/50 backdrop-blur-sm">
+                                <div class="text-xs text-slate-500 mb-1">地緣折價</div>
+                                <div class="font-bold text-lg text-red-300">{{ params.geoRisk }}<span class="text-xs text-slate-500">/10</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 預測圖表 -->
+                <div class="card">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-white flex items-center gap-2">
+                            <i class="fa-solid fa-chart-simple text-slate-400"></i> 模型預測對決
+                        </h3>
+                        <div class="flex gap-4 text-xs">
+                            <div class="flex items-center gap-1"><span class="w-3 h-3 bg-blue-500 rounded-full"></span>Model 1 (成本)</div>
+                            <div class="flex items-center gap-1"><span class="w-3 h-3 bg-green-500 rounded-full"></span>Model 2 (資金)</div>
+                        </div>
+                    </div>
+                    <div class="h-64">
+                        <canvas id="predictionChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 智慧分析結論 -->
+                <div class="bg-slate-800 border-l-4 border-blue-500 p-6 rounded-r-xl shadow-lg">
+                    <h3 class="text-lg font-bold text-white mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-robot text-blue-400"></i> 系統分析結論
+                    </h3>
+                    <div class="text-slate-300 text-sm leading-relaxed whitespace-pre-line" v-html="analysisText"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 邏輯說明 Modal -->
+    <transition name="modal">
+        <div v-if="showModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div class="absolute inset-0 bg-slate-900/90 backdrop-blur-sm" @click="showModal = false"></div>
+            <div class="bg-slate-800 w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-700 relative z-10 flex flex-col max-h-[90vh]">
+                <!-- Modal Header -->
+                <div class="p-6 border-b border-slate-700 flex justify-between items-center bg-slate-850 rounded-t-2xl">
+                    <h2 class="text-2xl font-bold text-white"><i class="fa-solid fa-book-open text-blue-500 mr-2"></i> 模型邏輯白皮書</h2>
+                    <button @click="showModal = false" class="text-slate-400 hover:text-white transition-colors">
+                        <i class="fa-solid fa-xmark text-xl"></i>
+                    </button>
+                </div>
+
+                <!-- Modal Content -->
+                <div class="flex-1 overflow-y-auto p-6 md:p-8">
+                    <div class="space-y-8">
+                        
+                        <!-- Section 1: 核心哲學 -->
+                        <section>
+                            <h3 class="text-xl font-bold text-blue-400 mb-3">1. 核心設計哲學</h3>
+                            <p class="text-slate-300 text-sm leading-relaxed">
+                                本工具基於「雙軌分析」理論。台灣房市具有特殊性，不能單一看成本（會低估漲幅）或單一看資金（會忽略崩盤風險）。因此我們設計了兩個平行運算的模型，並透過 TPSI 指數來判斷兩者之間的張力。
+                            </p>
+                        </section>
+
+                        <!-- Section 2: Model 解析 -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            <div class="bg-slate-900/50 p-5 rounded-lg border border-slate-700/50">
+                                <h4 class="font-bold text-blue-400 mb-2">Model 1: 成本剛需 (地板價)</h4>
+                                <p class="text-xs text-slate-400 mb-3">反映「如果不考慮炒作，房子應該值多少錢」。</p>
+                                <ul class="list-disc list-inside text-sm text-slate-300 space-y-1">
+                                    <li><strong class="text-white">營建成本 (CCI):</strong> 權重最高。包含原料、綠色通膨(ESG)、缺工工資。這是房價跌不破的硬道理。</li>
+                                    <li><strong class="text-white">剛性需求:</strong> 來自家戶數分裂（小宅化）。</li>
+                                    <li><strong class="text-white">薪資成長:</strong> 限制了剛需的購買力上限。</li>
+                                </ul>
+                            </div>
+                            <div class="bg-slate-900/50 p-5 rounded-lg border border-slate-700/50">
+                                <h4 class="font-bold text-green-400 mb-2">Model 2: 資產通膨 (市價)</h4>
+                                <p class="text-xs text-slate-400 mb-3">反映「考慮資金氾濫與預期心理後，房子實際成交價」。</p>
+                                <ul class="list-disc list-inside text-sm text-slate-300 space-y-1">
+                                    <li><strong class="text-white">M2 貨幣供給:</strong> 資金越氾濫，資產價格越高。</li>
+                                    <li><strong class="text-white">政策閉鎖:</strong> 房地合一與新青安鎖住了籌碼，導致「人為供給稀缺」，推升價格。</li>
+                                    <li><strong class="text-white">利率拖累:</strong> 當利率上升，此模型會呈現指數級衰退。</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- Section 3: TPSI 公式 -->
+                        <section class="bg-slate-700/20 p-5 rounded-lg border border-slate-700">
+                            <h3 class="text-xl font-bold text-red-400 mb-3">2. TPSI 壓力指數算法 (關鍵修正)</h3>
+                            <p class="text-sm text-slate-300 mb-4">
+                                本指數針對台灣市場特性進行了參數調校 (Sensitivity Calibration)。
+                            </p>
+                            
+                            <div class="space-y-4">
+                                <div class="flex gap-4 items-start">
+                                    <div class="bg-red-500/20 text-red-400 px-2 py-1 rounded text-xs font-bold whitespace-nowrap">修正 1</div>
+                                    <div>
+                                        <div class="text-sm font-bold text-white">負利差重罰 (Negative Carry Penalty)</div>
+                                        <p class="text-xs text-slate-400">若 (租金回報 - 房貸利率) < 0，代表投資變質為投機。
+                                        <br>公式：<code>Penalty = |負利差| * 6</code></p>
+                                    </div>
+                                </div>
+                                <div class="flex gap-4 items-start">
+                                    <div class="bg-red-500/20 text-red-400 px-2 py-1 rounded text-xs font-bold whitespace-nowrap">修正 2</div>
+                                    <div>
+                                        <div class="text-sm font-bold text-white">台灣利率敏感度 (Rate Sensitivity)</div>
+                                        <p class="text-xs text-slate-400">台灣人對利率忍受度極低。起算點由 2.5% 下修至 2.0%。
+                                        <br>公式：<code>if Rate > 2.0: Score += (Rate - 2.0) * 5</code></p>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- Section 4: 分數解讀 -->
+                        <section>
+                            <h3 class="text-xl font-bold text-white mb-3">3. 如何解讀分數？</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-center">
+                                <div class="p-4 bg-green-900/20 border border-green-800 rounded-lg">
+                                    <div class="text-green-400 font-bold text-xl mb-1">0 - 4.0</div>
+                                    <div class="text-xs text-slate-300">安全區 / 買點浮現<br>價值大於價格</div>
+                                </div>
+                                <div class="p-4 bg-yellow-900/20 border border-yellow-800 rounded-lg">
+                                    <div class="text-yellow-400 font-bold text-xl mb-1">4.1 - 7.0</div>
+                                    <div class="text-xs text-slate-300">警戒區 / 僵持期<br>靠資金行情支撐</div>
+                                </div>
+                                <div class="p-4 bg-red-900/20 border border-red-800 rounded-lg">
+                                    <div class="text-red-500 font-bold text-xl mb-1">7.1 - 10</div>
+                                    <div class="text-xs text-slate-300">泡沫區 / 高度風險<br>負利差嚴重，隨時可能反轉</div>
+                                </div>
+                            </div>
+                        </section>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </transition>
+
+</div>
+
+<script>
+    const { createApp, ref, computed, watch, onMounted } = Vue;
+
+    createApp({
+        setup() {
+            const showModal = ref(false);
+
+            // 初始參數 (2025 現況預設值 - 已校正)
+            const params = ref({
+                cci: 3.5,           // 營建成本 (CCI)
+                income: 3.0,        // 薪資成長
+                household: 1.2,     // 戶數剛需
+                m2: 5.2,            // 貨幣供給
+                rate: 2.35,         // 房貸利率 (關鍵變數)
+                yield: 1.8,         // 租金回報 (關鍵變數)
+                policyLock: 7,      // 政策閉鎖
+                geoRisk: 2          // 地緣風險
+            });
+
+            // 快速重置功能
+            const resetToCurrent = () => {
+                params.value = { cci: 3.5, income: 3.0, household: 1.2, m2: 5.2, rate: 2.35, yield: 1.8, policyLock: 7, geoRisk: 2 };
+            };
+
+            const resetToStress = () => {
+                // 模擬升息至 3% 且租金回報不變的壓力情境
+                params.value = { cci: 3.5, income: 2.0, household: 1.0, m2: 3.0, rate: 3.0, yield: 1.8, policyLock: 5, geoRisk: 4 };
+            };
+
+            // Model 1: 成本剛需
+            const calcR1 = computed(() => {
+                const base = (0.4 * params.value.cci) + (0.2 * params.value.income) + (0.2 * params.value.household);
+                const riskDiscount = params.value.geoRisk * 0.1; // 剛需對地緣風險較不敏感
+                return (base - riskDiscount).toFixed(2);
+            });
+
+            // Model 2: 資金通膨
+            const calcR2 = computed(() => {
+                // 資金動能與政策稀缺性
+                const moneyPower = (0.6 * params.value.m2) + (0.2 * params.value.policyLock * 1.5); 
+                // 利率拖累因子 (Rate Drag)
+                // 當利率 > 1.5% 時開始對資產價格產生負面影響
+                const rateDrag = Math.max(0, (params.value.rate - 1.5) * 2.5);
+                
+                // 地緣風險折價 (指數級影響)
+                const riskFactor = 1 - (params.value.geoRisk * 0.06); 
+                
+                let val = (moneyPower - rateDrag) * riskFactor;
+                // 加上部分成本推升的預期
+                val += (params.value.cci * 0.25);
+                
+                return val.toFixed(2);
+            });
+
+            // 核心指標計算
+            const spread = computed(() => params.value.yield - params.value.rate);
+            const divergence = computed(() => parseFloat(calcR2.value) - parseFloat(calcR1.value));
+            
+            // 利率壓力值 (用於顯示)
+            const rateStress = computed(() => {
+                return params.value.rate > 2.0 ? (params.value.rate - 2.0) * 5 : 0;
+            });
+
+            // TPSI 計算 (v2.0 修正版)
+            const tpsiScore = computed(() => {
+                let score = 0;
+                
+                // 1. 負利差重罰 (x6)
+                if (spread.value < 0) score += Math.abs(spread.value) * 6;
+                
+                // 2. 乖離率懲罰 (x0.8)
+                if (divergence.value > 0) score += divergence.value * 0.8;
+                
+                // 3. 利率壓力修正 (門檻 2.0, 係數 5)
+                score += rateStress.value;
+
+                // 4. 地緣風險
+                score += (params.value.geoRisk * 0.2);
+
+                return Math.min(Math.max(score, 0), 10).toFixed(1);
+            });
+
+            // 狀態文字與顏色
+            const tpsiStatus = computed(() => {
+                const s = parseFloat(tpsiScore.value);
+                if (s < 4) return "安全 (Safe)";
+                if (s < 7) return "警戒 (Warning)";
+                return "泡沫 (Bubble)";
+            });
+
+            const tpsiTextColor = computed(() => {
+                const s = parseFloat(tpsiScore.value);
+                if (s < 4) return "text-green-400";
+                if (s < 7) return "text-yellow-400";
+                return "text-red-500";
+            });
+
+            const tpsiBadgeColor = computed(() => {
+                const s = parseFloat(tpsiScore.value);
+                if (s < 4) return "bg-green-500/20 text-green-400 border-green-500/50";
+                if (s < 7) return "bg-yellow-500/20 text-yellow-400 border-yellow-500/50";
+                return "bg-red-500/20 text-red-400 border-red-500/50";
+            });
+
+            // 智慧分析文字生成
+            const analysisText = computed(() => {
+                const r1 = parseFloat(calcR1.value);
+                const r2 = parseFloat(calcR2.value);
+                const sp = spread.value;
+                const rate = params.value.rate;
+                
+                let text = "";
+
+                // 1. 價量結構
+                if (r2 > r1 + 2.5) {
+                    text += "🔴 <strong class='text-white'>高度溢價：</strong>目前房價主要由「資金」堆疊，高於基本面成本約 " + (r2-r1).toFixed(1) + "%。這是典型的資產通膨，需注意資金退潮。\n";
+                } else if (r2 < r1) {
+                    text += "🟢 <strong class='text-white'>價值投資：</strong>市價低於重置成本，市場過度悲觀，具備安全邊際。\n";
+                } else {
+                    text += "🟡 <strong class='text-white'>結構平衡：</strong>市價與成本剛需大致相符。\n";
+                }
+
+                // 2. 負利差分析
+                if (sp < -0.5) {
+                    text += "⚠️ <strong class='text-red-400'>現金流警訊：</strong>負利差達 " + Math.abs(sp).toFixed(2) + "%。這是泡沫的核心支柱，持有者完全依賴「未來會漲」的信仰在苦撐。若房價橫盤，持有成本將侵蝕資本。\n";
+                }
+
+                // 3. 利率壓力
+                if (rate > 2.3) {
+                    text += "📉 <strong class='text-yellow-400'>利率痛點：</strong>目前利率 " + rate + "% 已突破台灣房市的舒適圈 (2.0%)。每上升 0.125%，都會造成邊際買盤顯著縮手。\n";
+                }
+
+                return text;
+            });
+
+            // Chart.js 相關
+            let chartInstance = null;
+            const updateChart = () => {
+                const ctx = document.getElementById('predictionChart');
+                if (!ctx) return;
+                if (chartInstance) chartInstance.destroy();
+
+                chartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Model 1 (成本/地板)', 'Model 2 (資金/市價)'],
+                        datasets: [{
+                            label: '預估年漲幅 (%)',
+                            data: [calcR1.value, calcR2.value],
+                            backgroundColor: ['rgba(59, 130, 246, 0.8)', 'rgba(34, 197, 94, 0.8)'],
+                            borderRadius: 6,
+                            barThickness: 40
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        indexAxis: 'y',
+                        plugins: { legend: { display: false } },
+                        scales: {
+                            x: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } },
+                            y: { grid: { display: false }, ticks: { color: '#e2e8f0', font: { size: 14 } } }
+                        }
+                    }
+                });
+            };
+
+            watch([calcR1, calcR2], updateChart);
+            onMounted(updateChart);
+
+            return {
+                showModal,
+                params,
+                resetToCurrent,
+                resetToStress,
+                tpsiScore,
+                tpsiStatus,
+                tpsiTextColor,
+                tpsiBadgeColor,
+                spread,
+                divergence,
+                rateStress,
+                analysisText
+            };
+        }
+    }).mount('#app');
+</script>
+
+</body>
+</html>
